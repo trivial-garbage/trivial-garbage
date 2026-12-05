@@ -294,7 +294,7 @@
   ;; keep this first if any of the other lisps bugously insert a NIL
   ;; for the returned (values) even when *read-suppress* is NIL (e.g. clisp)
   #.(if (find :sbcl *features*)
-        (if (find-symbol "HASH-TABLE-WEAKNESS" "SB-EXT")
+        (if (find-symbol (symbol-name '#:hash-table-weakness) '#:sb-ext)
             (read-from-string "(sb-ext:hash-table-weakness ht)")
             nil)
         (values))
