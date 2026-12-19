@@ -35,7 +35,7 @@
 (eval-when (:compile-toplevel :load-toplevel :execute)
   (defun sbcl-without-weak-hash-tables-p ()
     (if (and (find :sbcl *features*)
-             (not (find-symbol "HASH-TABLE-WEAKNESS" "SB-EXT")))
+             (not (find-symbol (symbol-name '#:hash-table-weakness) '#:sb-ext)))
         '(:and)
         '(:or))))
 
