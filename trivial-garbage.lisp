@@ -94,6 +94,7 @@
   #+mezzano (mezzano.extensions:gc :full full)
   #+dotcl (dotcl:gc)
   #+miser (miser-ext:gc :full full)
+  #+egcl (egcl-ext:gc :full full)
   #+genera (scl:let-globally ((si:gc-report-stream *standard-output*)
                               (si:gc-reports-enable verbose)
                               (si:gc-ephemeral-reports-enable verbose)
@@ -112,14 +113,18 @@
 (defvar *weak-pointers* (scl:make-hash-table :test 'eq :gc-protect-values nil)
   "Weak value hash-table mapping between pseudo weak pointers and its values.")
 
+#+egcl
+(defvar *weak-pointers* (cl:make-hash-table :test 'eq :weakness :value :synchronized t)
+  "Weak value hash-table mapping between pseudo weak pointers and its values.")
+
 #+cl-amiga
 (defvar *weak-pointers* (cl:make-hash-table :test 'eq)
   "Hash-table mapping between pseudo weak pointers and its values.
    CL-Amiga does not support true weak references, so values are held strongly.")
 
-#+(or allegro openmcl lispworks genera cl-amiga)
+#+(or allegro openmcl lispworks genera cl-amiga egcl)
 (defstruct (weak-pointer (:constructor %make-weak-pointer))
-  #-(or openmcl genera cl-amiga) pointer)
+  #-(or openmcl genera cl-amiga egcl) pointer)
 
 (defun make-weak-pointer (object)
   "Creates a new weak pointer which points to @code{object}. For
@@ -134,7 +139,7 @@
   (let ((wv (excl:weak-vector 1)))
     (setf (svref wv 0) object)
     (%make-weak-pointer :pointer wv))
-  #+(or openmcl genera cl-amiga)
+  #+(or openmcl genera cl-amiga egcl)
   (let ((wp (%make-weak-pointer)))
     (setf (gethash wp *weak-pointers*) object)
     wp)
@@ -148,7 +153,7 @@
   #+dotcl (dotcl:make-weak-pointer object)
   #+miser (miser-ext:make-weak-pointer object))
 
-#-(or allegro openmcl lispworks genera cl-amiga)
+#-(or allegro openmcl lispworks genera cl-amiga egcl)
 (defun weak-pointer-p (object)
   "Returns @em{true} if @code{object} is a weak pointer and @code{nil}
    otherwise."
@@ -172,7 +177,7 @@
   #+abcl (values (ext:weak-reference-value weak-pointer))
   #+ecl (values (ext:weak-pointer-value weak-pointer))
   #+allegro (svref (weak-pointer-pointer weak-pointer) 0)
-  #+(or openmcl genera cl-amiga) (values (gethash weak-pointer *weak-pointers*))
+  #+(or openmcl genera cl-amiga egcl) (values (gethash weak-pointer *weak-pointers*))
   #+corman (ccl:weak-pointer-obj weak-pointer)
   #+lispworks (svref (weak-pointer-pointer weak-pointer) 0)
   #+clasp (core:weak-pointer-value weak-pointer)
@@ -188,7 +193,7 @@
 
 (defun weakness-keyword-arg (weakness)
   (declare (ignorable weakness))
-  #+(or sbcl abcl clasp ecl-weak-hash mezzano dotcl miser) :weakness
+  #+(or sbcl abcl clasp ecl-weak-hash mezzano dotcl miser egcl) :weakness
   #+(or clisp openmcl) :weak
   #+lispworks :weak-kind
   #+allegro (case weakness (:key :weak-keys) (:value :values))
@@ -221,17 +226,19 @@
   ;; caller's `(if arg (list* arg opt args) args)` guard.
   (ecase weakness
     (:key
-     #+(or lispworks sbcl abcl clasp clisp openmcl ecl-weak-hash mezzano dotcl miser) :key
+     #+(or lispworks sbcl abcl clasp clisp openmcl ecl-weak-hash mezzano dotcl miser egcl) :key
      #+(or allegro cmu) t
      #+cl-amiga nil
-     #-(or lispworks sbcl abcl clisp openmcl allegro cmu ecl-weak-hash clasp mezzano cl-amiga dotcl miser)
+     #-(or lispworks sbcl abcl clisp openmcl allegro cmu ecl-weak-hash clasp mezzano cl-amiga dotcl miser
+           egcl)
      (weakness-missing weakness errorp))
     (:value
      #+allegro :weak
-     #+(or clisp openmcl sbcl abcl lispworks cmu ecl-weak-hash mezzano dotcl miser) :value
+     #+(or clisp openmcl sbcl abcl lispworks cmu ecl-weak-hash mezzano dotcl miser egcl) :value
      #+genera nil
      #+cl-amiga nil
-     #-(or allegro clisp openmcl sbcl abcl lispworks cmu ecl-weak-hash mezzano genera cl-amiga dotcl miser)
+     #-(or allegro clisp openmcl sbcl abcl lispworks cmu ecl-weak-hash mezzano genera cl-amiga dotcl miser
+           egcl)
      (weakness-missing weakness errorp))
     (:key-or-value
      #+(or clisp sbcl abcl cmu mezzano dotcl miser) :key-or-value
@@ -240,10 +247,10 @@
      #-(or clisp sbcl abcl lispworks cmu mezzano cl-amiga dotcl miser)
      (weakness-missing weakness errorp))
     (:key-and-value
-     #+(or clisp abcl sbcl cmu ecl-weak-hash mezzano dotcl miser) :key-and-value
+     #+(or clisp abcl sbcl cmu ecl-weak-hash mezzano dotcl miser egcl) :key-and-value
      #+lispworks :both
      #+cl-amiga nil
-     #-(or clisp sbcl abcl lispworks cmu ecl-weak-hash mezzano cl-amiga dotcl miser)
+     #-(or clisp sbcl abcl lispworks cmu ecl-weak-hash mezzano cl-amiga dotcl miser egcl)
      (weakness-missing weakness errorp))))
 
 (defun make-weak-hash-table (&rest args &key weakness (weakness-matters t)
@@ -293,7 +300,7 @@
   "Returns one of @code{nil}, @code{:key}, @code{:value},
    @code{:key-or-value} or @code{:key-and-value}."
   #-(or allegro sbcl abcl clisp cmu openmcl lispworks
-        ecl-weak-hash clasp mezzano genera dotcl miser)
+        ecl-weak-hash clasp mezzano genera dotcl miser egcl)
   (declare (ignore ht))
   ;; keep this first if any of the other lisps bugously insert a NIL
   ;; for the returned (values) even when *read-suppress* is NIL (e.g. clisp)
@@ -315,6 +322,7 @@
   #+mezzano (mezzano.extensions:hash-table-weakness ht)
   #+dotcl (dotcl:hash-table-weakness ht)
   #+miser (miser-ext:hash-table-weakness ht)
+  #+egcl (egcl-ext:hash-table-weakness ht)
   #+genera (if (null (getf (cli::basic-table-options ht) :gc-protect-values t))
                :value
                nil))
@@ -462,6 +470,7 @@
       (setf object nil)))
   #+dotcl (progn (dotcl:finalize object function) object)
   #+miser (miser-ext:finalize object function :dont-save t)
+  #+egcl (egcl-ext:finalize object function :dont-save t)
   #+genera
   (error "Finalizers are not available in Genera."))
 
@@ -506,5 +515,6 @@
         (setf (gethash finalizer-key *finalizers*) '()))))
   #+dotcl (dotcl:cancel-finalization object)
   #+miser (miser-ext:cancel-finalization object)
+  #+egcl (egcl-ext:cancel-finalization object)
   #+genera
   (error "Finalizers are not available in Genera."))
